@@ -1,0 +1,191 @@
+@startuml ClientSideExtended
+
+title Rover Control Station - Client (with Telemetry + Alarms)
+
+package "Electron Main Process" {
+    class RoverApp {
+        +createWindow()
+        +onActivate()
+    }
+
+    class MainWindow {
+        -browserWindow : BrowserWindow
+        +loadUI()
+    }
+
+    class MainIpcLogger {
+        +onRendererLog(args)
+    }
+
+    RoverApp --> MainWindow
+    MainWindow --> MainIpcLogger
+}
+
+package "Preload Bridge" {
+    class PreloadBridge {
+        +log(...args)
+        +sendControl(data)
+        ..exposes..
+        electronAPI
+    }
+
+    MainWindow --> PreloadBridge
+}
+
+package "Renderer" {
+
+    class RendererApp {
+        +init()
+        +setStatus(text)
+        +log(...args)
+    }
+
+    class HUDRenderer {
+        +drawHUD()
+        -drawCrosshair()
+        -drawLabel()
+    }
+
+    class AttitudeHUD {
+        -pitchDeg : number
+        -rollDeg  : number
+        +setAttitude(pitch, roll)
+        +drawAttitudeHUD(ctx, w, h)
+    }
+
+    class ControllerHUD {
+        +updateControllerHUD(gp)
+    }
+
+    class GamepadController {
+        -gpIndex : number
+        -lastButtons : bool[]
+        -lastAxes : number[]
+        -statusCallback(msg, gp)
+        +setGamepadStatusCallback(fn)
+        +pollGamepad()
+        -emitStatus(msg, gp)
+    }
+
+    class WebRTCClient {
+        -SIGNALING_URL : string
+        -pc : RTCPeerConnection
+        -reconnectTimer
+        -isConnecting : bool
+        +startWebRTC()
+        +scheduleReconnect(reason)
+    }
+
+    class VideoView {
+        +attachStream(stream)
+        +stop()
+    }
+
+    class StatusOverlay {
+        +showStatus(text)
+        +showLog(text)
+        +showGamepad(text)
+    }
+
+    ' ===== New for telemetry & alarms =====
+
+    class TelemetryClient {
+        -url : string
+        -socket : WebSocket
+        +connect()
+        +onMessage(json)
+        +onOpen()
+        +onClose()
+    }
+
+    class RoverStateStore {
+        -hardwareState : RoverState
+        -alarmState : AlarmState
+        +updateState(newState)
+        +getHardwareState() : RoverState
+        +getAlarmState() : AlarmState
+        +subscribe(listener)
+    }
+
+    class RoverStatePanel {
+        +render(ctx)
+        "shows pipeline, motor speeds, LED brightness, etc."
+    }
+
+    class AlarmManager {
+        -currentAlarms : AlarmState
+        -audio : AlarmSoundPlayer
+        +onAlarmStateChanged(alarmState)
+        +updateFromState(RoverState)
+    }
+
+    class AlarmSoundPlayer {
+        +playOvercurrent()
+        +playAttitude()
+        +playUndervoltage()
+        +playLowBattery()
+        +stopAll()
+    }
+
+    class RoverState <<struct>> {
+        +batteryVoltage : number
+        +batterySoc : number
+        +batterySoH : number
+        +pi5vVoltage : number
+        +pgoodOk : bool
+        +motors[6] : MotorState
+        +leds[4] : LedState
+        +pitchDeg : number
+        +rollDeg : number
+    }
+
+    class AlarmState <<struct>> {
+        +overcurrent : bool
+        +overcurrentMotors : bool[6]
+        +underVoltage : bool
+        +lowBattery : bool
+        +excessiveAngle : bool
+    }
+
+    class MotorState <<struct>> {
+        +speedCmd : number
+        +direction : enum
+        +currentA : number
+        +fault : bool
+    }
+
+    class LedState <<struct>> {
+        +brightness : number
+    }
+
+    ' Relationships
+
+    RendererApp --> HUDRenderer : "animation loop"
+    HUDRenderer --> AttitudeHUD : "drawAttitudeHUD()"
+
+    RendererApp --> WebRTCClient
+    WebRTCClient --> VideoView
+
+    RendererApp --> GamepadController
+    GamepadController --> ControllerHUD
+
+    RendererApp --> StatusOverlay
+    RendererApp --> PreloadBridge : "log()"
+
+    ' New data flow
+    RendererApp --> TelemetryClient : "start telemetry"
+    TelemetryClient --> RoverStateStore : "onMessage(json)"
+
+    RoverStateStore --> RoverStatePanel : "<<observer>> updates UI"
+    RoverStateStore --> AlarmManager : "<<observer>> on alarmState changed"
+    RoverStateStore --> AttitudeHUD : "update pitch/roll from telemetry"
+
+    AlarmManager --> AlarmSoundPlayer : "play/stop sounds"
+
+    TelemetryClient --> PreloadBridge : "log()"
+    GamepadController --> PreloadBridge : "log()"
+    WebRTCClient --> PreloadBridge : "log()"
+
+}
+
+@enduml
