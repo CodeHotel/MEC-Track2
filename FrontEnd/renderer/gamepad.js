@@ -6,6 +6,14 @@ let statusCallback = null;
 let lastButtons = [];
 let lastAxes = [];
 
+// === MOTOR CONTROL CONFIG ===
+// Set this to your Pi's IP/host (same machine you're hitting for /offer)
+const PI_HOST = "172.20.10.10";
+const CONTROL_URL = `http://${PI_HOST}:5000/control`;
+
+let lastMotor1 = null;
+let lastMotor2 = null;
+
 // external: renderer.js calls this to hook HUD text
 export function setGamepadStatusCallback(fn) {
     statusCallback = fn;
@@ -24,6 +32,49 @@ function emitStatus(msg, gp) {
     }
 }
 
+/**
+ * Convert raw axis (-1..1) to motor value (-1..1) with deadzone & rounding.
+ * We invert Y so pushing the stick forward (up) is positive.
+ */
+function axisToMotor(value) {
+    const deadzone = 0.1;
+
+    let v = -value; // invert: up on stick -> positive motor
+    if (Math.abs(v) < deadzone) v = 0;
+
+    // clamp & round to 2 decimals
+    v = Math.max(-1, Math.min(1, v));
+    v = Math.round(v * 100) / 100;
+    return v;
+}
+
+function sendMotorCommand(motor1, motor2) {
+    // Avoid chatty network: only POST on change
+    if (motor1 === lastMotor1 && motor2 === lastMotor2) return;
+
+    lastMotor1 = motor1;
+    lastMotor2 = motor2;
+
+    const payload = {
+        motorEnable: true,
+        motor1,
+        motor2
+    };
+
+    fetch(CONTROL_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    }).catch(err => {
+        emitStatus(`motor POST failed: ${err.message}`, null);
+        console.error("[gamepad] motor POST error:", err);
+    });
+}
+
+function stopMotors() {
+    sendMotorCommand(0, 0);
+}
+
 // connection events
 window.addEventListener("gamepadconnected", (e) => {
     gpIndex = e.gamepad.index;
@@ -36,6 +87,9 @@ window.addEventListener("gamepaddisconnected", (e) => {
         gpIndex = null;
         lastButtons = [];
         lastAxes = [];
+
+        // Ensure motors stop when controller drops
+        stopMotors();
     }
 });
 
@@ -71,6 +125,13 @@ export function pollGamepad() {
                     emitStatus(`Axis ${i}: ${val}`, gp);
                 }
             });
+
+            // Motor outputs from sticks:
+            // L-vert (axis 1) -> motor1
+            // R-vert (axis 3) -> motor2
+            const motor1 = axisToMotor(gp.axes[1]); // left stick vertical
+            const motor2 = axisToMotor(gp.axes[3]); // right stick vertical
+            sendMotorCommand(motor1, motor2);
         }
     }
 

@@ -23,8 +23,8 @@ window.setMockHorizon = function (pitchDeg, rollDeg) {
 // =============================
 // CONFIG
 // =============================
-const SIGNALING_URL = "http://192.168.50.76:8080/offer";
-
+//const SIGNALING_URL = "http://172.20.10.10:5000/offer";
+const SIGNALING_URL = "http://192.168.50.108:8080/offer";
 // =============================
 // LOGGING
 // =============================
