@@ -1,0 +1,56 @@
+@startuml
+hide footbox
+autonumber
+
+actor Operator
+participant "FrontEnd\n(renderer.js)" as FE
+participant "Input\n(gamepad/keyboard)" as Input
+participant "Pi API\n(piApi.js)" as API
+participant "Pi Server\n(server.py)" as PI
+participant "State\nVehicleData" as State
+participant "HW\nPWM/Servo/Audio" as HW
+participant "SensorLoop\n(thread)" as SL
+participant "Sensors\n(tilt, voltage)" as Sensors
+participant "WebRTC\n(webrtcClient.js)" as WRTC
+participant "Pi WebRTC\n(call_server.py)" as PIW
+
+== Boot ==
+Operator -> FE : Launch Electron app
+FE -> WRTC : start()
+WRTC -> PIW : POST /offer (SDP offer)
+PIW -> PIW : create RTCPeerConnection\n+ set codec preferences
+PIW -> PIW : start PiCamGrabber (YUV420)\nattach CameraTrack
+PIW -> PIW : attach AudioIO\n(ALSA capture + prepare playback)
+PIW --> WRTC : SDP answer
+WRTC -> WRTC : setRemoteDescription(answer)\nConnected (A/V)
+
+== Sensor loop (continuous) ==
+SL -> Sensors : read_angle() [~100Hz]
+Sensors --> SL : pitch, roll
+SL -> Sensors : read_vcc5v() [~10Hz]
+Sensors --> SL : voltage
+SL -> State : update pitch/roll/voltage
+
+== Control loop (50Hz) ==
+loop every 20ms
+  Input -> FE : sticks/dpad/LB/RB/LT/RT + Space
+  FE -> FE : buildPollPayload()\n(main/aux => motors; submerge => props)\ntriggers => buoyancy\nSpace => client_speaking
+  FE -> API : pollCoalesced(payload)
+  API -> PI : POST /poll {patch}
+  PI -> PI : _coerce_writable_patch()\n(enum + float coercion)
+  PI -> State : apply writables atomically\n+ compute duties (limit*drive)\n+ compute buoy_duty
+  PI -> HW : (if changed) servo.set_angle(gear)
+  PI -> HW : (if changed) pwm.set_motor(1/2/5/6, duty)
+  PI -> HW : (if buoy changed) pwm.set_motor(4, buoy_duty)\n+pwm.set_motor(3, buoy_duty)
+  PI -> HW : (if client_speaking changed)\namixer volumes (mic/speaker)
+  PI -> State : update readonly duty fields\nfor HUD/telemetry
+  PI --> API : { ok:true, state: full snapshot }
+  API --> FE : onState(state)
+  FE -> FE : HUD renders pitch/roll/duties/voltage
+end
+
+== Disconnect / reconnect ==
+WRTC -> WRTC : connectionState failed/disconnected
+WRTC -> WRTC : scheduleReconnect()\nclear media + restart()
+
+@enduml

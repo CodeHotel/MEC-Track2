@@ -1,0 +1,79 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+actor "Operator" as Operator
+
+package "FrontEnd (Electron)" {
+  [main.js\nBrowserWindow] as FE_Main
+  [preload.js\ncontextBridge] as FE_Preload
+  [renderer.js\nboot + loops] as FE_Renderer
+
+  component "Input" as FE_Input {
+    [gamepadInput.js] as FE_Gamepad
+    [keyboardInput.js\nSpace PTT] as FE_Keyboard
+    [controlModel.js\nbuildPollPayload] as FE_Model
+  }
+
+  component "Networking" as FE_Net {
+    [piApi.js\npollCoalesced] as FE_PiApi
+    [webrtcClient.js] as FE_WebRTC
+  }
+
+  component "UI" as FE_UI {
+    [hud.js] as FE_HUD
+    [attitudeHud.js] as FE_Att
+    [controllerHud.js] as FE_CtrlHUD
+  }
+
+  Operator --> FE_UI
+  Operator --> FE_Input
+}
+
+package "BackEnd (Raspberry Pi)" {
+  [server.py\naiohttp app] as PI_Server
+  [state.py\nVehicleData] as PI_State
+
+  package "media/" {
+    [call_server.py\n/offer,/health] as PI_Call
+    [camera.py\nPiCamGrabber + Track] as PI_Cam
+    [audio.py\nAudioIO + amixer] as PI_Audio
+    [hw_h264.py\n(best-effort patch)] as PI_HW264
+  }
+
+  package "drivers/" {
+    [pwm.py\nPCA9685 + GPIO kill] as PI_PWM
+    [servo.py\n/sys/class/pwm] as PI_Servo
+  }
+
+  package "sensors/" {
+    [tilt.py\nBMI270 i2c-dev ioctl] as PI_Tilt
+    [voltage.py\nADS1115 smbus2] as PI_Vcc
+  }
+
+  [SensorLoop\nthread <=100Hz] as PI_SensorLoop
+}
+
+' --- HTTP control path ---
+FE_PiApi --> PI_Server : POST /poll (JSON patch)\n~50Hz (coalesced)
+PI_Server --> PI_State : apply patch + compute duties
+PI_Server --> PI_PWM : set_motor(m1,m2,m5,m6)\n+ buoy override (m4,m3)
+PI_Server --> PI_Servo : set_angle(by gear)
+PI_Server --> PI_Audio : set_mic_volume / set_speaker_volume\n(client_speaking)
+
+' --- Telemetry path ---
+PI_SensorLoop --> PI_Tilt : read_angle()
+PI_SensorLoop --> PI_Vcc : read_vcc5v()
+PI_SensorLoop --> PI_State : update pitch/roll/voltage
+PI_Server --> FE_HUD : /poll response {state}\n(HUD renders)
+
+' --- WebRTC media path ---
+FE_WebRTC --> PI_Call : POST /offer (SDP)
+PI_Call --> PI_Cam : YUV420 frames -> VideoTrack
+PI_Call --> PI_Audio : ALSA capture/playback via aiortc
+PI_HW264 ..> PI_Call : patch encoder (best-effort)
+
+PI_Call --> FE_WebRTC : answer SDP
+PI_Call --> Operator : video/audio stream\n(Pi->PC + mic PC->Pi)
+
+@enduml

@@ -1,0 +1,53 @@
+@startuml
+left to right direction
+skinparam actorStyle awesome
+
+actor "Operator" as Operator
+actor "Gamepad" as Gamepad
+actor "Keyboard\n(Space PTT)" as Keyboard
+actor "Browser/WebRTC\nStack" as WebRTCStack
+
+rectangle "FrontEnd (Electron Renderer)" as FE {
+  usecase "Connect A/V\n(WebRTC)" as UC_AV
+  usecase "Send control\n(POST /poll @ 50Hz)" as UC_POLL
+  usecase "Read gamepad\n(sticks, dpad, LB/RB,\nLT/RT)" as UC_GAMEPAD
+  usecase "Push-to-talk\n(client_speaking)" as UC_PTT
+  usecase "Show HUD\n(attitude, duties,\nvoltage, state)" as UC_HUD
+}
+
+rectangle "BackEnd (Raspberry Pi aiohttp)" as PI {
+  usecase "Answer WebRTC offer\n(POST /offer)" as UC_OFFER
+  usecase "Apply control patch\n(validate/coerce)" as UC_PATCH
+  usecase "Compute duties\n(limit * drive)" as UC_DUTY
+  usecase "Servo set by gear\n(/sys/class/pwm)" as UC_SERVO
+  usecase "Motor PWM set\n(PCA9685 + DRV8874)" as UC_MOTOR
+  usecase "Buoyancy override\n(motors 4 & 3)" as UC_BUOY
+  usecase "Audio mode switch\n(amixer volumes)" as UC_AUDIO_MODE
+  usecase "Update telemetry\n(pitch/roll, voltage)" as UC_SENS
+  usecase "Return full state\n(JSON snapshot)" as UC_STATE
+}
+
+Operator --> UC_AV
+Operator --> UC_POLL
+Operator --> UC_HUD
+
+Gamepad --> UC_GAMEPAD
+Keyboard --> UC_PTT
+
+UC_GAMEPAD --> UC_POLL
+UC_PTT --> UC_POLL
+
+UC_AV --> UC_OFFER
+WebRTCStack --> UC_OFFER
+
+UC_POLL --> UC_PATCH
+UC_PATCH --> UC_DUTY
+UC_DUTY --> UC_MOTOR
+UC_PATCH --> UC_SERVO
+UC_PATCH --> UC_BUOY
+UC_PATCH --> UC_AUDIO_MODE
+UC_SENS --> UC_STATE
+UC_PATCH --> UC_STATE
+UC_POLL --> UC_STATE
+UC_STATE --> UC_HUD
+@enduml
