@@ -1,19 +1,28 @@
 // attitudeHud.js
 // Artificial horizon + attitude indicator
+//
+// Server conventions:
+//  - pitch (deg):  + nose up, - nose down
+//  - roll  (deg):  + CCW (tilt left), - CW (tilt right)
+//
+// NOTE: This HUD drawing implementation was originally written assuming:
+//   roll > 0 => right wing down
+// To preserve correct visuals with the existing rotation math, we invert roll on input.
 
-// pitch/roll in degrees
-// pitch > 0 => nose up
-// roll  > 0 => right wing down
 let pitchDeg = 0;
 let rollDeg  = 0;
 
 /**
  * Update attitude state (degrees).
- * Positive pitch = nose up, positive roll = right wing down.
+ * Server: pitch + = nose up, roll + = CCW / tilt left.
+ * Internally: roll is inverted to match the HUD's original sign convention.
  */
 export function setAttitude(pitch, roll) {
     pitchDeg = Number(pitch) || 0;
-    rollDeg  = Number(roll)  || 0;
+
+    // invert roll: server +CCW(left-tilt) -> internal - (so horizon tilts left correctly)
+    const serverRoll = Number(roll) || 0;
+    rollDeg = -serverRoll;
 }
 
 /**
@@ -56,7 +65,7 @@ export function drawAttitudeHUD(ctx, w, h) {
     // --------------------------------
     ctx.save();
     ctx.translate(cx, cy);
-    // positive roll => right wing down => horizon tilts right
+    // internal roll convention: positive roll => right wing down => horizon tilts right
     ctx.rotate(-rollRad);
 
     ctx.strokeStyle = "lime";

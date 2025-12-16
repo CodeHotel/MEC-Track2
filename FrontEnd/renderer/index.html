@@ -4,106 +4,59 @@
     <meta charset="UTF-8" />
     <title>Rover Control</title>
     <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background: #000;
-            color: #0f0;
-            font-family: monospace;
-        }
+        html, body { margin:0; padding:0; overflow:hidden; background:#000; color:#0f0; font-family: monospace; }
+        #root { width:100vw; height:100vh; display:flex; flex-direction:column; }
+        header { padding:4px 8px; background:#111; font-size:12px; }
+        #view { position:relative; flex:1; }
 
-        #root {
-            width: 100vw;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        header {
-            padding: 4px 8px;
-            background: #111;
-            font-size: 12px;
-        }
-
-        #view {
-            position: relative;
-            flex: 1;
-        }
-
-        /* Video feed */
         video {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            background: #000;
-            z-index: 1;
+            position:absolute; top:0; left:0;
+            width:100%; height:100%;
+            object-fit:cover;
+            background:#000;
+            z-index:1;
         }
 
-        /* HUD main overlay */
         canvas#hud {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: transparent !important;
-            z-index: 2;
-            pointer-events: none;
+            position:absolute; top:0; left:0;
+            width:100%; height:100%;
+            background:transparent !important;
+            z-index:2;
+            pointer-events:none;
         }
 
-        /* Controller HUD canvas – bigger and in top-right */
         canvas#controller-hud {
             position:absolute;
-            top:10px;
-            right:10px;
-            width:260px;
-            height:210px;
+            top:10px; right:10px;
+            width:260px; height:210px;
             background:rgba(0,0,0,0.3);
             border:1px solid #0f0;
             z-index:3;
             pointer-events:none;
         }
 
-        /* Text logs */
         #status {
-            position: absolute;
-            left: 8px;
-            bottom: 8px;
-            padding: 4px 8px;
-            background: rgba(0,0,0,0.5);
-            border: 1px solid #0f0;
-            font-size: 12px;
-            z-index: 4;
-        }
-
-        #status-log {
-            position: absolute;
-            right: 8px;
-            bottom: 8px;
-            padding: 4px 8px;
-            background: rgba(0,0,0,0.5);
-            border: 1px solid #0f0;
-            font-size: 10px;
-            max-width: 40%;
-            text-align: right;
-            z-index: 4;
-        }
-
-        #gamepad-msg {
-            position:absolute;
-            top:8px;
-            left:8px;
-            padding:4px 6px;
+            position:absolute; left:8px; bottom:8px;
+            padding:4px 8px;
             background:rgba(0,0,0,0.5);
             border:1px solid #0f0;
             font-size:12px;
             z-index:4;
-            min-width:200px;
         }
+
+        #status-log {
+            position:absolute; right:8px; bottom:8px;
+            padding:4px 8px;
+            background:rgba(0,0,0,0.5);
+            border:1px solid #0f0;
+            font-size:10px;
+            max-width:40%;
+            text-align:right;
+            z-index:4;
+        }
+
+        /* hidden audio element (still plays) */
+        audio#audio { position:absolute; left:-9999px; top:-9999px; }
     </style>
 </head>
 <body>
@@ -112,19 +65,16 @@
 
     <div id="view">
         <video id="video" autoplay playsinline muted></video>
-        <canvas id="hud"></canvas>
+        <audio id="audio" autoplay></audio>
 
-        <!-- bigger controller HUD canvas -->
+        <canvas id="hud"></canvas>
         <canvas id="controller-hud" width="260" height="210"></canvas>
 
         <div id="status">Status: Idle</div>
         <div id="status-log"></div>
-        <div id="gamepad-msg">Gamepad: (waiting)</div>
     </div>
 </div>
 
-<!-- Use ES modules -->
-<script type="module" src="renderer.js"></script>
-
+<script type="module" src="./renderer.js"></script>
 </body>
 </html>
